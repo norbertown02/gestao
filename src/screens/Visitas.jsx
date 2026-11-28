@@ -1,3 +1,4 @@
+import StoreVisitReport from '../components/StoreVisitReport.jsx'
 import { VISIT_PURPOSES, VISIT_REASONS, visitPurposeLabel, visitReasonLabel } from '../data/visitReasons'
 import { useEffect, useMemo, useState } from 'react'
 import { supabaseAdmin } from '../lib/supabase'
@@ -181,6 +182,7 @@ function Empty({ children = 'Sem dados para exibir' }) {
 }
 
 export default function Visitas() {
+  const [reportOpen,setReportOpen]=useState(false)
   const [periodo, setPeriodo] = useState('mes')
   const [segmento, setSegmento] = useState('todos')
   const [resultado, setResultado] = useState('todos')
@@ -513,12 +515,14 @@ export default function Visitas() {
   return (
     <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <Topbar title="Execução de Campo" subtitle="Inteligência das visitas, motivos, obstáculos e oportunidades comerciais">
+        <button className="btn btn-ghost btn-sm" onClick={()=>setReportOpen(true)}><IconBuildingStore size={15}/> Relatório por loja</button>
         <button className="btn btn-ghost btn-sm" onClick={exportCSV}>
           <IconDownload size={14} />
           Exportar CSV
         </button>
       </Topbar>
 
+      {reportOpen&&<StoreVisitReport db={supabaseAdmin} onClose={()=>setReportOpen(false)}/>}
       <div className="page visitas-page" style={{ overflowY: 'auto' }}>
         <section className="visitas-toolbar">
           <div className="visitas-toolbar-left">
