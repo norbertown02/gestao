@@ -42,12 +42,14 @@ export async function renderStoreVisitReport({store,start,end,rows,saveFile=true
   r.summary||'Sem observação compartilhada.'
  ])
  autoTable(doc,{...common,startY:65,head:[['Propriedade / data','Responsável','Objetivo / resultado','Observações da visita']],body,columnStyles:{0:{cellWidth:42,fontStyle:'bold'},1:{cellWidth:30},2:{cellWidth:48},3:{cellWidth:62}},didParseCell:({section,row,column,cell})=>{if(section==='body'&&column.index===2){const o=OUTCOMES.find(x=>x.key===rows[row.index]?.outcome);if(o)cell.styles.textColor=o.color}},didDrawPage:()=>{header();section('04  DETALHAMENTO DOS ATENDIMENTOS',60)}})
- doc.addPage()
- header();section('05  PRÓXIMOS ATENDIMENTOS',63)
+ let y=(doc.lastAutoTable?.finalY||65)+12
+ if(y+30>273){doc.addPage();header();y=63}
+ section('05  PRÓXIMOS ATENDIMENTOS',y)
  if(sum.upcoming.length){
- txt('Datas de retorno registradas nas visitas selecionadas.',14,70,8.5,GREY)
- autoTable(doc,{...common,startY:76,margin:{...common.margin,top:76},head:[['Retorno previsto','Propriedade / município','Responsável da visita']],body:sum.upcoming.map(r=>[dateBR(r.date),r.farm+(r.city?' / '+r.city:''),r.seller]),columnStyles:{0:{cellWidth:32},1:{cellWidth:100},2:{cellWidth:50}},didDrawPage:()=>{header();section('05  PRÓXIMOS ATENDIMENTOS',63);txt('Datas de retorno registradas nas visitas selecionadas.',14,70,8.5,GREY)}})
- }else{txt('Nenhum retorno futuro registrado nas visitas selecionadas.',14,73,9,GREY)}
+ txt('Datas de retorno registradas nas visitas selecionadas.',14,y+7,8.5,GREY)
+ const initialPage=doc.getNumberOfPages()
+ autoTable(doc,{...common,startY:y+13,margin:{...common.margin,top:76},head:[['Retorno previsto','Propriedade / município','Responsável da visita']],body:sum.upcoming.map(r=>[dateBR(r.date),r.farm+(r.city?' / '+r.city:''),r.seller]),columnStyles:{0:{cellWidth:32},1:{cellWidth:100},2:{cellWidth:50}},didDrawPage:()=>{if(doc.getNumberOfPages()>initialPage){header();section('05  PRÓXIMOS ATENDIMENTOS',63);txt('Datas de retorno registradas nas visitas selecionadas.',14,70,8.5,GREY)}}})
+ }else{txt('Nenhum retorno futuro registrado nas visitas selecionadas.',14,y+10,9,GREY)}
  const pages=doc.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);doc.setDrawColor(...LINE);doc.line(14,277,196,277);txt('NUTRIALLE · NUTRIÇÃO ANIMAL',14,283,7,GREY,true);txt(i+' / '+pages,196,283,7,GREY,false,'right');txt('Carteira vinculada à loja na data da emissão. Retornos são previsões, não confirmação de agenda.',14,288,6.5,GREY)}
  if(saveFile){const name=String(store.name||'loja').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').toLowerCase().slice(0,70);doc.save('visitas-'+name+'-'+start+'-'+end+'.pdf')}
  return doc
