@@ -50,6 +50,7 @@ const NAV = [
   { section: 'Comercial' },
   { to: '/vendas', label: 'Gestão Comercial', Icon: IconReceipt },
   { to: '/cotacoes', label: 'Oportunidades', Icon: IconChartPie },
+  { to: '/acompanhamento-comercial', label: 'Acompanhamento Comercial', Icon: IconClipboardList, roles: ['admin', 'gestor', 'gestor_comercial'] },
   { to: '/regioes', label: 'Regiões', Icon: IconMapPin },
   { to: '/produtos', label: 'Produtos', Icon: IconBuildingStore },
   { to: '/clientes-inteligencia', label: 'Inteligência de Clientes', Icon: IconChartBar },

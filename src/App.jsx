@@ -17,6 +17,7 @@ import Regioes from './screens/Regioes'
 import Config from './screens/Config'
 import Pipeline from './screens/Pipeline'
 import Cotacoes from './screens/Cotacoes'
+import CommercialFollowups from './screens/CommercialFollowups'
 import DashboardTime from './screens/DashboardTime'
 import Metas from './screens/Metas'
 import BudgetGestao from './screens/BudgetGestao'
@@ -68,6 +69,7 @@ function AppContent() {
           <Route path="/relatorio" element={<Navigate to="/" replace />} />
           <Route path="/fechamentos" element={<Fechamentos />} />
           <Route path="/cotacoes" element={<Cotacoes />} />
+          <Route path="/acompanhamento-comercial" element={['admin','gestor','gestor_comercial'].includes(user?.profile?.role) && user?.profile?.active === true ? <CommercialFollowups /> : <Navigate to="/" replace />} />
           <Route path="/config" element={<Config />} />
         </Routes>
       </div>
