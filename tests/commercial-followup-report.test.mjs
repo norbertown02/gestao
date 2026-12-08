@@ -1,0 +1,11 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {actionsOf,pendingOf,reportModel} from '../src/lib/commercialFollowupModel.js'
+import {renderCommercialReport} from '../src/lib/commercialFollowupPdf.js'
+const owners=[{id:'p1',name:'Ana'},{id:'p2',name:'Bruno'}]
+const base={stage:'Em andamento',category:'Parceria',priority:'Alta',country_code:'BR',context:'CONTEXTO ATUAL',partner:'Parceiro',updated_at:'2026-12-08',owner_id:'p1'}
+const action=(id,title,due_date,status='Pendente')=>({id,title,due_date,status,note:''})
+const rows=[{...base,id:'r1',title:'NEGOCIO ALFA',actions:[action('a','PRAZO PRIMEIRO','2026-12-10'),action('b','PRAZO SEGUNDO','2027-01-12'),action('c','ACAO FINALIZADA','2026-12-01','Concluída')],history:[{note:'NOTA RECENTE'}]},{...base,id:'r2',title:'NEGOCIO BETA',owner_id:'p2',country_code:'AO',stage:'Aguardando terceiros',next_action:'PRAZO LEGADO',due_date:'2026-12-02'},{...base,id:'r3',title:'NEGOCIO GAMA',actions:[]},{...base,id:'r4',title:'NEGOCIO ENCERRADO',stage:'Concluído',actions:[action('d','NAO EXPORTAR','2026-12-20')]}]
+test('todos os prazos pendentes, legado e agrupamento por responsável e etapa',()=>{const m=reportModel(rows,owners,'2026-12-08');assert.equal(m.open.length,3);assert.equal(m.groups.length,2);assert.equal(m.calendar.length,3);assert.equal(m.overdue,1);assert.equal(m.withoutAction,1);assert.deepEqual(m.months,['2026-12','2027-01']);assert.equal(pendingOf(rows[0]).length,2);assert.equal(actionsOf(rows[1])[0].title,'PRAZO LEGADO');assert.equal(pendingOf(rows[3]).length,0)})
+test('PDF executivo inclui negócios, todos os prazos e calendário de dois meses',async()=>{const doc=await renderCommercialReport({rows,owners,today:'2026-12-08',saveFile:false});const all=doc.internal.pages.flat().join(' ');for(const s of ['NEGOCIO ALFA','NEGOCIO BETA','NEGOCIO GAMA','PRAZO PRIMEIRO','PRAZO SEGUNDO','PRAZO LEGADO','NOTA RECENTE','Ana','Bruno'])assert.ok(all.includes(s),s);assert.ok(!all.includes('NEGOCIO ENCERRADO'));assert.ok(!all.includes('NAO EXPORTAR'));assert.ok(doc.getNumberOfPages()>=4);assert.ok(doc.output().startsWith('%PDF-'))})
+test('PDF vazio continua válido',async()=>{const doc=await renderCommercialReport({rows:[],owners,today:'2026-12-08',saveFile:false});assert.equal(doc.getNumberOfPages(),2);assert.ok(doc.output().startsWith('%PDF-'))})
