@@ -8,7 +8,7 @@ import Topbar from '../components/Topbar'
 import logo from '../assets/logo-nutrialle.png'
 import { supabaseAdmin } from '../lib/supabase'
 import { fiscalDocumentValue, hasNetOrderValue, netOrderValue } from '../lib/commercialMetrics'
-import { useVendedores } from '../lib/sellers'
+import { useVendedores, vendedorTemLoginAtivo } from '../lib/sellers'
 import { buildPresentationCommercialAnalytics } from '../lib/presentationCommercialAnalytics'
 import { CommercialAnalysisSlides } from '../components/CommercialAnalysisSlides'
 import './CommercialAnalysisSlides.css'
@@ -455,14 +455,23 @@ function aggregateCommercialPeriod(bounds, range, ctx) {
   }
 
   const sellerMap = new Map()
+  const activeSellerKeys = new Set()
+  const activitySellerKeys = new Set()
+  ctx.vendedores.filter(vendedorTemLoginAtivo).forEach(v => {
+    const key = `ultra:${v.id}`
+    activeSellerKeys.add(key)
+    sellerMap.set(key, { key, name: v.name, orders: 0, billing: 0, goal: 0 })
+  })
   periodOrders.forEach(row => {
     const key = commercialSellerKey(row)
+    if (key) activitySellerKeys.add(key)
     const entry = sellerMap.get(key) || { key, name: resolveSellerName(row), orders: 0, billing: 0, goal: 0 }
     entry.orders += netOrderValue(row)
     sellerMap.set(key, entry)
   })
   periodDocs.forEach(row => {
     const key = commercialSellerKey(row)
+    if (key && fiscalDocumentValue(row) !== 0) activitySellerKeys.add(key)
     const entry = sellerMap.get(key) || { key, name: resolveSellerName(row), orders: 0, billing: 0, goal: 0 }
     entry.billing += fiscalDocumentValue(row)
     sellerMap.set(key, entry)
@@ -574,7 +583,9 @@ function aggregateCommercialPeriod(bounds, range, ctx) {
     openOver30: openOrders.filter(row => row.age > 30).reduce((sum, row) => sum + row.value, 0),
     openOrders,
     activeClients: ctx.activeClients,
-    sellers: [...sellerMap.values()].sort((a, b) => b.orders - a.orders),
+    sellers: [...sellerMap.values()]
+      .filter(seller => activeSellerKeys.has(seller.key) || activitySellerKeys.has(seller.key))
+      .sort((a, b) => b.orders - a.orders),
     products: [...productMap.entries()].map(([name, value]) => ({ name, value })).filter(row => row.value > 0).sort((a, b) => b.value - a.value),
     regions: [...regionMap.entries()].map(([name, value]) => ({ name, value })).filter(row => row.value > 0).sort((a, b) => b.value - a.value),
     clients,
@@ -749,7 +760,7 @@ function aggregateFinancialPeriod(bounds, range, ctx) {
 
 function useClosingData(type, year, index) {
   const [state, setState] = useState({ loading: true, error: '', commercial: null, financial: null })
-  const { vendedoresById } = useVendedores()
+  const { vendedores, vendedoresById } = useVendedores()
 
   useEffect(() => {
     let active = true
@@ -807,7 +818,7 @@ function useClosingData(type, year, index) {
         const farmByPartner = new Map(farms.filter(row => row.ultra_partner_id).map(row => [number(row.ultra_partner_id), row]))
         const farmById = new Map(farms.map(row => [row.id, row]))
         const ctx = {
-          orders, docs, goals, profileById, profileByUltra, farmByPartner, farmById, vendedoresById,
+          orders, docs, goals, profileById, profileByUltra, farmByPartner, farmById, vendedores, vendedoresById,
           portfolio: portfolioRes.data || [],
           activeClients: farms.filter(row => row.status === 'ativo').length,
         }
@@ -853,7 +864,7 @@ function useClosingData(type, year, index) {
     }
     load()
     return () => { active = false }
-  }, [type, year, index, vendedoresById])
+  }, [type, year, index, vendedores, vendedoresById])
 
   return state
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabaseAdmin } from './supabase'
+export { filtrarVendedoresVisiveis, vendedorTemLoginAtivo } from './sellerVisibility'
 
 // Fonte única de verdade pra "quem é vendedor": erp_vendedores é uma view
 // (erp_partners com IDN_VENDEDOR='S') -- só existe vendedor que vem do Ultra,
@@ -44,6 +45,9 @@ export async function fetchVendedores() {
       ...seller,
       id,
       name: profile?.name?.trim() || seller.name,
+      has_active_login: Boolean(profile),
+      profile_id: profile?.id || null,
+      profile_role: profile?.role || null,
     })
   }
   // Vendedores novos com vinculo Ultra correto entram antes da sincronizacao
@@ -54,6 +58,9 @@ export async function fetchVendedores() {
       name: profile.name?.trim() || `Vendedor Ultra #${id}`,
       document: null,
       is_conta_padrao: false,
+      has_active_login: true,
+      profile_id: profile.id,
+      profile_role: profile.role,
     })
   }
 

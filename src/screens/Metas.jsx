@@ -3,7 +3,7 @@ import { IconArrowLeft, IconCheck, IconClock, IconTargetArrow, IconTrendingUp } 
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabaseAdmin } from '../lib/supabase'
 import { hasNetOrderValue, netOrderValue } from '../lib/commercialMetrics'
-import { useVendedores } from '../lib/sellers'
+import { filtrarVendedoresVisiveis, useVendedores } from '../lib/sellers'
 import Topbar from '../components/Topbar'
 import './CommercialClarity.css'
 
@@ -75,8 +75,15 @@ export default function Metas({ embedded = false, activeTab, onTabChange, initia
     const profileMap = new Map(sellers.map(seller => [seller.id, seller]))
     // A lista canônica do Ultra também precisa incluir os vendedores ativos
     // que ainda não têm código Ultra mas participam de um Budget aprovado.
-    const ultraToProfileId = new Map(sellers.filter(s => s.ultra_salesman_id).map(s => [s.ultra_salesman_id, s.id]))
-    const ultraOptions = vendedores.map(v => [ultraToProfileId.get(v.id) || `ultra:${v.id}`, v.name])
+    const ultraToProfileId = new Map(sellers.filter(s => s.ultra_salesman_id).map(s => [Number(s.ultra_salesman_id), s.id]))
+    const activityCodes = new Set(
+      documents
+        .filter(doc => Number(doc.sale_date?.slice(5, 7)) === month && hasNetOrderValue(doc))
+        .map(doc => Number(doc.ultra_salesman_id))
+        .filter(Boolean),
+    )
+    const visibleVendedores = filtrarVendedoresVisiveis(vendedores, activityCodes)
+    const ultraOptions = visibleVendedores.map(v => [ultraToProfileId.get(Number(v.id)) || `ultra:${v.id}`, v.name])
     const ultraCodes = new Set(vendedores.map(v => Number(v.id)))
     const additionalProfiles = sellers
       .filter(p => ['vendedor','gestor_comercial'].includes(p.role))

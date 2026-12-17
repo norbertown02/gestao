@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabaseAdmin } from '../lib/supabase'
 import { hasNetOrderValue, netOrderValue } from '../lib/commercialMetrics'
-import { isVendedorValido, useVendedores } from '../lib/sellers'
+import { isVendedorValido, useVendedores, vendedorTemLoginAtivo } from '../lib/sellers'
 import Topbar from '../components/Topbar'
 import Metas from './Metas'
 import { useAuth } from '../lib/useAuth'
@@ -311,9 +311,10 @@ export default function Vendedores() {
     // (evita duplicar a mesma pessoa em duas linhas -- uma pelo seller_id do
     // app, outra pelo ultra_salesman_id solto na venda/documento).
     const saleSellerKey = row => {
-      if (row.ultra_salesman_id && ultraToProfileId.has(Number(row.ultra_salesman_id))) return ultraToProfileId.get(Number(row.ultra_salesman_id))
+      const ultraId = Number(row.ultra_salesman_id)
+      if (ultraId && ultraToProfileId.has(ultraId)) return ultraToProfileId.get(ultraId)
+      if (ultraId && vendedoresById.has(ultraId)) return `ultra:${ultraId}`
       if (row.seller_id) return row.seller_id
-      if (row.ultra_salesman_id && vendedoresById.has(row.ultra_salesman_id)) return `ultra:${row.ultra_salesman_id}`
       return null
     }
     const farmById = new Map(farms.map(f => [f.id, f]))
@@ -348,13 +349,22 @@ export default function Vendedores() {
     const conversao = totalCotacoes ? Math.round((convertidas / totalCotacoes) * 100) : 0
     const conversaoAnt = totalCotacoesAnt ? Math.round((convertidasAnt / totalCotacoesAnt) * 100) : 0
 
-    // Base é sempre a lista canônica de vendedores do Ultra: quem já tem
-    // perfil de login entra pela chave do perfil (pra casar farms/visitas/
-    // cotações, que usam seller_id=uuid do app); quem ainda não tem login
-    // entra como "ultra:<id>" mesmo assim, pra aparecer se tiver atividade.
+    // Visibilidade no relatório:
+    // - login comercial ativo aparece mesmo sem venda;
+    // - sem login/inativo só aparece quando teve pedido ou faturamento no período.
     const sellerIdsAtivos = new Set(
-      vendedores.map(v => ultraToProfileId.get(Number(v.id)) || `ultra:${v.id}`),
+      vendedores
+        .filter(vendedorTemLoginAtivo)
+        .map(v => ultraToProfileId.get(Number(v.id)) || `ultra:${v.id}`),
     )
+    vendas.filter(hasNetOrderValue).forEach(row => {
+      const key = saleSellerKey(row)
+      if (key) sellerIdsAtivos.add(key)
+    })
+    docs.filter(doc => Number(doc.total || 0) !== 0).forEach(row => {
+      const key = saleSellerKey(row)
+      if (key) sellerIdsAtivos.add(key)
+    })
 
     const rows = [...sellerIdsAtivos].map(id => {
       const vendorId = typeof id === 'string' && id.startsWith('ultra:') ? Number(id.slice(6)) : sellerById.get(id)?.ultra_salesman_id
