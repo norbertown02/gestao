@@ -16,7 +16,7 @@ import {
 import { supabase } from '../lib/supabase'
 import Topbar from '../components/Topbar'
 import { fiscalDocumentValue, grossOrderValue, hasNetOrderValue, netOrderValue, orderBaseValue } from '../lib/commercialMetrics'
-import { useVendedores } from '../lib/sellers'
+import { filtrarVendedoresVisiveis, useVendedores } from '../lib/sellers'
 import { commercialOrderStage, commercialStageLabel } from '../lib/commercialOrderStage'
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
@@ -79,6 +79,7 @@ export default function Vendas() {
   const [tableView, setTableView] = useState('pedidos')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [activitySellerIds, setActivitySellerIds] = useState(new Set())
 
   async function load() {
     setLoading(true)
@@ -113,20 +114,27 @@ export default function Vendas() {
       portfolioQuery = portfolioQuery.eq(field, value)
     }
 
+    const activityQuery = supabase
+      .from('management_order_overview')
+      .select('ultra_salesman_id,order_value,order_stage,fiscal_returned_value')
+      .gte('sale_date', start)
+      .lte('sale_date', end)
+
     let goalsQuery = supabase.from('goals').select('meta_fat,seller_id,ultra_salesman_id').eq('ano', Number(month.slice(0,4))).eq('mes', Number(month.slice(5,7)))
     if (seller !== 'todos') {
       const isUltraSeller = seller.startsWith('ultra:')
       goalsQuery = goalsQuery.eq(isUltraSeller ? 'ultra_salesman_id' : 'seller_id', isUltraSeller ? Number(seller.slice(6)) : seller)
     }
 
-    const [ordersResult, fiscalResult, portfolioResult, goalsResult] = await Promise.all([
+    const [ordersResult, fiscalResult, portfolioResult, goalsResult, activityResult] = await Promise.all([
       ordersQuery,
       fiscalQuery,
       portfolioQuery,
       goalsQuery,
+      activityQuery,
     ])
 
-    const failure = ordersResult.error || fiscalResult.error || portfolioResult.error || goalsResult.error
+    const failure = ordersResult.error || fiscalResult.error || portfolioResult.error || goalsResult.error || activityResult.error
     if (failure) {
       console.error('Falha ao carregar gestão comercial:', failure)
       setError('Não foi possível atualizar os indicadores. Tente novamente.')
@@ -135,7 +143,15 @@ export default function Vendas() {
       setPortfolio([])
       setGoals([])
       setOrderItems({})
+      setActivitySellerIds(new Set())
     } else {
+      const activeInPeriod = new Set(
+        (activityResult.data || [])
+          .filter(hasNetOrderValue)
+          .map(row => Number(row.ultra_salesman_id))
+          .filter(Boolean),
+      )
+      setActivitySellerIds(activeInPeriod)
       setOrders(ordersResult.data || [])
       setDocuments(fiscalResult.data || [])
       setPortfolio(portfolioResult.data || [])
@@ -164,8 +180,10 @@ export default function Vendas() {
 
   const { vendedores } = useVendedores()
   const sellers = useMemo(() => (
-    vendedores.map(v => [`ultra:${v.id}`, v.name]).sort((a, b) => a[1].localeCompare(b[1]))
-  ), [vendedores])
+    filtrarVendedoresVisiveis(vendedores, activitySellerIds)
+      .map(v => [`ultra:${v.id}`, v.name])
+      .sort((a, b) => a[1].localeCompare(b[1]))
+  ), [vendedores, activitySellerIds])
 
   const summary = useMemo(() => {
     const validOrders = orders.filter(hasNetOrderValue)
