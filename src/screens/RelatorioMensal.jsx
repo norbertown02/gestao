@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabaseAdmin } from '../lib/supabase'
-import { useVendedores } from '../lib/sellers'
+import { useVendedores, vendedorTemLoginAtivo } from '../lib/sellers'
 import Topbar from '../components/Topbar'
 import {
   IconCalendar,
@@ -655,7 +655,7 @@ export default function RelatorioMensal() {
   const [dados, setDados] = useState(null)
   const [loading, setLoading] = useState(false)
   const [gerandoPDF, setGerandoPDF] = useState(false)
-  const { vendedoresById } = useVendedores()
+  const { vendedores, vendedoresById } = useVendedores()
 
   const mesesOpcoes = Array.from({ length: 13 }, (_, i) => getMes(-i))
   const anosOpcoes = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i)
@@ -664,7 +664,7 @@ export default function RelatorioMensal() {
     // eslint-disable-next-line react-hooks/immutability
     carregar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mesSel, tipoPeriodo, anoSel, trimSel, vendedoresById])
+  }, [mesSel, tipoPeriodo, anoSel, trimSel, vendedores, vendedoresById])
 
   async function carregar() {
     setLoading(true)
@@ -762,14 +762,16 @@ export default function RelatorioMensal() {
       })
 
       const vendedorMap = {}
-      salesAtual.forEach(s => {
-        const key = s.seller_id || (s.ultra_salesman_id ? `ultra:${s.ultra_salesman_id}` : 'geral')
-        // Só existe vendedor que vem do Ultra: nome só confia num perfil
-        // vinculado ou na lista canônica, nunca no texto solto
-        // ultra_salesman_name (pode ser um id que não é vendedor real).
+      vendedores.filter(vendedorTemLoginAtivo).forEach(v => {
+        const key = v.profile_id || `ultra:${v.id}`
+        vendedorMap[key] = { id: key, nome: v.name, total: 0, pedidos: 0 }
+      })
+      salesAtual.filter(s => Number(s.total || 0) !== 0).forEach(s => {
+        const canonico = vendedoresById.get(Number(s.ultra_salesman_id))
+        const key = canonico?.profile_id || (canonico ? `ultra:${canonico.id}` : s.seller_id || 'geral')
         if (!vendedorMap[key]) vendedorMap[key] = {
           id: key,
-          nome: vendedoresById.get(Number(s.ultra_salesman_id))?.name || 'Vendedor não vinculado',
+          nome: canonico?.name || s.ultra_salesman_name || 'Vendedor não vinculado',
           total: 0,
           pedidos: 0,
         }
