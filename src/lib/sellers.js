@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabaseAdmin } from './supabase'
 export { filtrarVendedoresVisiveis, vendedorTemLoginAtivo } from './sellerVisibility'
 
-// Fonte única de verdade pra "quem é vendedor": erp_vendedores é uma view
-// (erp_partners com IDN_VENDEDOR='S') -- só existe vendedor que vem do Ultra,
-// não pode ter vendedor fantasma criado só no nosso app.
+// Fonte única de verdade pra "quem é vendedor": erp_salesmen recebe o
+// catálogo completo de parceiros marcados como vendedores no Ultra.
 export const CONTA_PADRAO_ULTRA_ID = 4 // Nutrialle Nutrição Animal -- fallback pra venda sem vendedor atribuído
 
 export async function fetchVendedores() {
@@ -12,9 +11,8 @@ export async function fetchVendedores() {
   // vendedores do app. Conciliamos a lista comercial com os perfis ativos.
   // Perfis administrativos ligados a um ID Ultra NAO viram vendedores.
   const [erpResult, profilesResult] = await Promise.all([
-    supabaseAdmin.from('erp_vendedores')
-      .select('id,name,document,is_conta_padrao')
-      .order('is_conta_padrao')
+    supabaseAdmin.from('erp_salesmen')
+      .select('id,name,document')
       .order('name'),
     supabaseAdmin.from('profiles')
       .select('id,name,role,active,ultra_salesman_id')
@@ -39,11 +37,13 @@ export async function fetchVendedores() {
   const merged = new Map()
   for (const seller of erpResult.data || []) {
     const id = Number(seller.id)
-    if (seller.is_conta_padrao || excludedIds.has(id)) continue
+    const isContaPadrao = id === CONTA_PADRAO_ULTRA_ID
+    if (isContaPadrao || excludedIds.has(id)) continue
     const profile = activeByUltraId.get(id)
     merged.set(id, {
       ...seller,
       id,
+      is_conta_padrao: isContaPadrao,
       name: profile?.name?.trim() || seller.name,
       has_active_login: Boolean(profile),
       profile_id: profile?.id || null,
