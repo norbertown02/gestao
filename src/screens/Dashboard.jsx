@@ -4,7 +4,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip,
 import Topbar from '../components/Topbar'
 import { supabaseAdmin } from '../lib/supabase'
 import { fiscalDocumentValue, hasNetOrderValue, netOrderValue } from '../lib/commercialMetrics'
-import { useVendedores } from '../lib/sellers'
+import { useVendedores, vendedorTemLoginAtivo } from '../lib/sellers'
 
 const money = value => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const shortMoney = value => {
@@ -57,7 +57,7 @@ export default function Dashboard() {
   const [goals, setGoals] = useState([])
   const [portfolio, setPortfolio] = useState([])
   const [loading, setLoading] = useState(true)
-  const { vendedoresById } = useVendedores()
+  const { vendedores, vendedoresById } = useVendedores()
 
   const range = useMemo(() => rangeFor(year, type, index), [year, type, index])
 
@@ -113,13 +113,27 @@ export default function Dashboard() {
       })
     }
     const sellerMap = new Map()
+    const sellerKey = row => {
+      const canonico = vendedoresById.get(Number(row.ultra_salesman_id))
+      return canonico?.profile_id || (canonico ? `ultra:${canonico.id}` : row.seller_id || null)
+    }
+    vendedores.filter(vendedorTemLoginAtivo).forEach(v => {
+      const key = v.profile_id || `ultra:${v.id}`
+      sellerMap.set(key, { name: v.name, total: 0 })
+    })
+    // Vendedor sem login/inativo entra somente quando teve pedido ou
+    // faturamento no período; o valor exibido continua sendo faturamento.
+    currentSales.forEach(row => {
+      const key = sellerKey(row)
+      if (!key) return
+      const canonico = vendedoresById.get(Number(row.ultra_salesman_id))
+      if (!sellerMap.has(key)) sellerMap.set(key, { name: canonico?.name || row.ultra_salesman_name || 'Sem vendedor', total: 0 })
+    })
     currentDocs.forEach(doc => {
-      const key = doc.seller_id || `ultra:${doc.ultra_salesman_id || 0}`
-      // Só existe vendedor que vem do Ultra: nome só confia na lista
-      // canônica, nunca no texto solto salesman_name (pode vir de um id que
-      // não é vendedor real).
+      const key = sellerKey(doc)
+      if (!key) return
       const canonico = vendedoresById.get(Number(doc.ultra_salesman_id))
-      const current = sellerMap.get(key) || { name: canonico?.name || 'Sem vendedor', total: 0 }
+      const current = sellerMap.get(key) || { name: canonico?.name || doc.salesman_name || 'Sem vendedor', total: 0 }
       current.total += fiscalDocumentValue(doc)
       sellerMap.set(key, current)
     })
@@ -139,7 +153,7 @@ export default function Dashboard() {
       goalGap: goal ? Math.max(0, goal - orderValue) : 0,
       sellerCount: sellerMap.size,
     }
-  }, [sales, documents, goals, portfolio, range, vendedoresById])
+  }, [sales, documents, goals, portfolio, range, vendedores, vendedoresById])
 
   const counts = { ano: 1, semestre: 2, trimestre: 4, bimestre: 6 }
   const labels = { ano: 'Ano completo', semestre: 'Semestre', trimestre: 'Trimestre', bimestre: 'Bimestre' }
