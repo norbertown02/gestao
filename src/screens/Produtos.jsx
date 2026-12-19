@@ -177,6 +177,81 @@ function Empty({ children = 'Sem dados para exibir' }) {
   return <div className="empty">{children}</div>
 }
 
+function ProductResultsTable({ products }) {
+  const totals = products.reduce((result, product) => ({
+    qty: result.qty + product.qty,
+    revenue: result.revenue + product.receita,
+    cost: result.cost + product.custo,
+    margin: result.margin + product.margem,
+  }), { qty: 0, revenue: 0, cost: 0, margin: 0 })
+  const totalMarginPct = totals.revenue ? (totals.margin / totals.revenue) * 100 : 0
+
+  return (
+    <section className="produtos-card produtos-results-card" aria-labelledby="product-results-title">
+      <div className="produtos-card-head">
+        <div>
+          <span className="produtos-eyebrow">Resultado por produto</span>
+          <h3 id="product-results-title">Produtos vendidos, valores e margem</h3>
+        </div>
+        <small>{fmtInt(products.length)} produtos no período</small>
+      </div>
+
+      <div className="table-wrap produtos-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Produto</th>
+              <th>Categoria</th>
+              <th style={{ textAlign: 'right' }}>Qtd. vendida</th>
+              <th style={{ textAlign: 'right' }}>Valor vendido</th>
+              <th style={{ textAlign: 'right' }}>Custo estimado</th>
+              <th style={{ textAlign: 'right' }}>Margem R$</th>
+              <th style={{ textAlign: 'right' }}>Margem %</th>
+              <th style={{ textAlign: 'right' }}>Valor médio</th>
+              <th style={{ textAlign: 'center' }}>Clientes</th>
+              <th style={{ textAlign: 'right' }}>% do mix</th>
+            </tr>
+          </thead>
+          <tbody>
+            {products.length === 0 ? (
+              <tr><td colSpan={11} style={{ textAlign: 'center', color: 'var(--text-faint)' }}>Nenhuma venda no período</td></tr>
+            ) : products.map((product, index) => (
+              <tr key={product.name}>
+                <td><strong className="produtos-position">{index + 1}</strong></td>
+                <td><strong>{product.name}</strong></td>
+                <td><span className="produtos-pill category">{product.categoria}</span></td>
+                <td style={{ textAlign: 'right' }}>{fmtInt(product.qty)}</td>
+                <td style={{ textAlign: 'right' }}><strong className="produtos-money">R$ {fmt(product.receita)}</strong></td>
+                <td style={{ textAlign: 'right' }}>R$ {fmt(product.custo)}</td>
+                <td style={{ textAlign: 'right' }}><strong>R$ {fmt(product.margem)}</strong></td>
+                <td style={{ textAlign: 'right' }}><span className={`produtos-pill ${product.margemPct >= 25 ? 'positive' : 'negative'}`}>{fmtPercent(product.margemPct)}</span></td>
+                <td style={{ textAlign: 'right' }}>R$ {fmt(product.qty ? product.receita / product.qty : 0)}</td>
+                <td style={{ textAlign: 'center' }}>{fmtInt(product.fazendas)}</td>
+                <td style={{ textAlign: 'right' }}>{fmtPercent(product.participacao)}</td>
+              </tr>
+            ))}
+          </tbody>
+          {products.length > 0 && (
+            <tfoot>
+              <tr>
+                <td colSpan={3}><strong>Total do período</strong></td>
+                <td style={{ textAlign: 'right' }}><strong>{fmtInt(totals.qty)}</strong></td>
+                <td style={{ textAlign: 'right' }}><strong>R$ {fmt(totals.revenue)}</strong></td>
+                <td style={{ textAlign: 'right' }}><strong>R$ {fmt(totals.cost)}</strong></td>
+                <td style={{ textAlign: 'right' }}><strong>R$ {fmt(totals.margin)}</strong></td>
+                <td style={{ textAlign: 'right' }}><strong>{fmtPercent(totalMarginPct)}</strong></td>
+                <td colSpan={3} />
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      <small className="produtos-results-note">Margem estimada com o custo atual cadastrado no Ultra; não representa o lucro contábil final.</small>
+    </section>
+  )
+}
+
 export default function Produtos() {
   const [periodo, setPeriodo] = useState('mes')
   const [mesReferencia, setMesReferencia] = useState(CURRENT_MONTH)
@@ -530,13 +605,16 @@ export default function Produtos() {
 
   function exportCSV() {
     const rows = [
-      ['Produto', 'Categoria', 'Receita', 'Quantidade', 'Ticket médio', 'Pedidos', 'Fazendas únicas', '% do total', 'Variação %'],
+      ['Produto', 'Categoria', 'Quantidade vendida', 'Valor vendido', 'Custo estimado', 'Margem R$', 'Margem %', 'Valor médio', 'Pedidos', 'Clientes únicos', '% do mix', 'Variação %'],
       ...dados.porProduto.map(p => [
         p.name,
         p.categoria,
-        p.receita,
         p.qty,
-        p.ticket,
+        p.receita,
+        p.custo,
+        p.margem,
+        p.margemPct.toFixed(1),
+        p.qty ? p.receita / p.qty : 0,
         p.pedidos,
         p.fazendas,
         p.participacao.toFixed(1),
@@ -723,21 +801,13 @@ export default function Produtos() {
             </section>
 
             <section className="produtos-card">
-              <div className="produtos-card-head"><div><span className="produtos-eyebrow">Catálogo</span><h3>Tabela detalhada de produtos</h3></div><small>{fmtInt(dados.porProduto.length)} produtos</small></div>
-              <div className="table-wrap produtos-table-wrap">
-                <table>
-                  <thead><tr><th>#</th><th>Produto</th><th>Categoria</th><th style={{ textAlign: 'right' }}>Receita</th><th style={{ textAlign: 'right' }}>Custo</th><th style={{ textAlign: 'right' }}>Margem</th><th style={{ textAlign: 'right' }}>Qtd vendida</th><th style={{ textAlign: 'right' }}>Ticket</th><th style={{ textAlign: 'center' }}>Clientes</th><th style={{ textAlign: 'right' }}>% do mix</th><th style={{ textAlign: 'right' }}>Variação</th></tr></thead>
-                  <tbody>{dados.porProduto.length === 0 ? <tr><td colSpan={11} style={{ textAlign: 'center', color: 'var(--text-faint)' }}>Nenhuma venda no período</td></tr> : dados.porProduto.map((p, i) => <tr key={p.name}><td><strong className="produtos-position">{i + 1}</strong></td><td><strong>{p.name}</strong></td><td><span className="produtos-pill category">{p.categoria}</span></td><td style={{ textAlign: 'right' }}><strong className="produtos-money">{fmtK(p.receita)}</strong></td><td style={{ textAlign: 'right' }}>{fmtK(p.custo)}</td><td style={{ textAlign: 'right' }}><span className={`produtos-pill ${p.margemPct >= 25 ? 'positive' : 'negative'}`}>{p.margemPct.toFixed(1)}%</span></td><td style={{ textAlign: 'right' }}>{fmtInt(p.qty)}</td><td style={{ textAlign: 'right' }}>{fmtK(p.ticket)}</td><td style={{ textAlign: 'center' }}>{fmtInt(p.fazendas)}</td><td style={{ textAlign: 'right' }}><div className="produtos-mix-cell"><div className="produtos-mini-bar"><span style={{ width: `${Math.min(100, p.participacao)}%` }} /></div><strong>{p.participacao.toFixed(1)}%</strong></div></td><td style={{ textAlign: 'right' }}><span className={`produtos-pill ${p.variacao >= 0 ? 'positive' : 'negative'}`}>{p.variacao >= 0 ? '+' : ''}{p.variacao.toFixed(1)}%</span></td></tr>)}</tbody>
-                </table>
-              </div>
-            </section>
-
-            <section className="produtos-card">
               <div className="produtos-card-head"><div><span className="produtos-eyebrow">Sem giro</span><h3>Produtos ativos sem venda no período</h3></div><small>{fmtInt(dados.semVenda.length)} produtos</small></div>
               {dados.semVenda.length === 0 ? <Empty>Todos os produtos tiveram venda no filtro atual</Empty> : <div className="produtos-sem-giro">{dados.semVenda.map(p => <span key={p}>{p}</span>)}</div>}
             </section>
               </div>
             </details>
+
+            <ProductResultsTable products={dados.porProduto} />
           </>
         )}
       </div>
