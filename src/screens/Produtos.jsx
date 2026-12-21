@@ -105,6 +105,17 @@ function catalogProductCode(product) {
   return `${product.ultra_codproduto}/${product.ultra_codproduto_clas || 1}`
 }
 
+// O Ultra envia o custo do LACTO CROMO por saco de 25 kg, enquanto os itens
+// vendidos e os demais custos desta tela são calculados por kg.
+const PRODUCT_UNIT_COST_OVERRIDES = Object.freeze({
+  '65/1': 71.86 / 25,
+})
+
+function productUnitCost(product) {
+  const code = catalogProductCode(product)
+  return PRODUCT_UNIT_COST_OVERRIDES[code] ?? Number(product?.ultra_raw?.CUSTO || 0)
+}
+
 function getCategoria(produto) {
   return commercialCategory(
     produto?.commercial_classification || produto?.category || produto?.categoria ||
@@ -247,7 +258,7 @@ function ProductResultsTable({ products }) {
           )}
         </table>
       </div>
-      <small className="produtos-results-note">Margem estimada com o custo atual cadastrado no Ultra; não representa o lucro contábil final.</small>
+      <small className="produtos-results-note">Margem estimada com o custo atual do Ultra e ajustes validados por embalagem; não representa o lucro contábil final.</small>
     </section>
   )
 }
@@ -453,7 +464,7 @@ export default function Produtos() {
 
           const subtotal = productSubtotal(item)
           const qty = productQty(item)
-          const unitCost = Number(produto?.ultra_raw?.CUSTO || 0)
+          const unitCost = productUnitCost(produto)
 
           itemMap[name].receita += subtotal
           itemMap[name].custo += qty * unitCost
@@ -704,7 +715,7 @@ export default function Produtos() {
 
         <section className="produtos-kpi-grid cc-product-kpis">
 
-          <KpiCard icon={IconTrendingUp} label="Margem estimada" value={fmtK(dados.totalMargem)} sub={`${dados.margemPct.toFixed(1)}% da venda; usa custos atuais` } tone="success" />
+          <KpiCard icon={IconTrendingUp} label="Margem estimada" value={fmtK(dados.totalMargem)} sub={`${dados.margemPct.toFixed(1)}% da venda; usa custos atuais e ajustes validados` } tone="success" />
           <KpiCard icon={IconReceipt} label="Custo dos produtos" value={fmtK(dados.totalCusto)} sub="quantidade pedida × custo atual" />
           <KpiCard icon={IconPackage} label="Produtos vendidos" value={fmtInt(dados.porProduto.length)} sub={`${fmtInt(produtos.length)} produtos ativos`} />
 
@@ -726,7 +737,7 @@ export default function Produtos() {
               </section>
             )}
 
-            <div className="cc-insight"><strong>Leitura rápida:</strong> o ranking destaca produtos com mais vendas; a margem é apenas uma estimativa com os custos atuais do Ultra, não o lucro contábil.</div>
+            <div className="cc-insight"><strong>Leitura rápida:</strong> o ranking destaca produtos com mais vendas; a margem é uma estimativa com os custos atuais do Ultra e ajustes validados por embalagem, não o lucro contábil.</div>
             <section className="produtos-main-grid">
               <div className="produtos-card produtos-chart-card">
                 <div className="produtos-card-head">
