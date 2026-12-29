@@ -1,3 +1,4 @@
+import { orderCustomer } from '../lib/orderCustomer'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import {
   IconArrowDownRight,
@@ -152,9 +153,18 @@ export default function Vendas() {
           .filter(Boolean),
       )
       setActivitySellerIds(activeInPeriod)
-      setOrders(ordersResult.data || [])
+      const farmIds = [...new Set([...(ordersResult.data || []), ...(portfolioResult.data || [])].map(row => row.farm_id).filter(Boolean))]
+      const farms = []
+      for (let offset = 0; offset < farmIds.length; offset += 100) {
+        const result = await supabase.from('farms').select('id,name,owner,owner_name,city,state').in('id', farmIds.slice(offset, offset + 100))
+        if (result.error) setError('Não foi possível carregar os nomes dos clientes e cidades. Tente atualizar.')
+        else farms.push(...(result.data || []))
+      }
+      const farmById = new Map(farms.map(farm => [farm.id, farm]))
+      const withCustomer = row => ({ ...row, customer: orderCustomer(farmById.get(row.farm_id), row.customer_name) })
+      setOrders((ordersResult.data || []).map(withCustomer))
       setDocuments(fiscalResult.data || [])
-      setPortfolio(portfolioResult.data || [])
+      setPortfolio((portfolioResult.data || []).map(withCustomer))
       setGoals(goalsResult.data || [])
       const orderIds = (ordersResult.data || []).map(row => row.id).filter(Boolean)
       if (orderIds.length) {
@@ -238,11 +248,13 @@ export default function Vendas() {
 
   function exportCSV() {
     const rows = [
-      ['Pedido', 'Data', 'Cliente', 'Vendedor', 'Situação', 'Valor líquido do pedido', 'Valor bruto do pedido', 'Faturado', 'Devolvido', 'Saldo em aberto'],
+      ['Pedido', 'Data', 'Cliente', 'Fazenda', 'Cidade / UF', 'Vendedor', 'Situação', 'Valor líquido do pedido', 'Valor bruto do pedido', 'Faturado', 'Devolvido', 'Saldo em aberto'],
       ...orders.map(row => [
         row.ultra_order_number,
         row.sale_date,
-        row.customer_name,
+        row.customer?.client || row.customer_name,
+        row.customer?.farm,
+        row.customer?.location,
         row.ultra_salesman_name,
         commercialStageLabel[commercialOrderStage(row)] || commercialOrderStage(row),
         orderBaseValue(row),
@@ -389,7 +401,7 @@ export default function Vendas() {
                         <Fragment key={row.id}>
                           <tr className="commerce-order-row" onClick={() => setExpandedOrder(current => current === row.id ? null : row.id)}>
                             <td><button className="commerce-order-toggle" aria-expanded={expandedOrder === row.id}><strong>#{row.ultra_order_number}</strong>{expandedOrder === row.id ? <IconChevronUp size={15} /> : <IconChevronDown size={15} />}</button></td>
-                            <td><strong>{row.customer_name || 'Cliente não identificado'}</strong><small>{dateBR(row.sale_date)}</small></td>
+                            <td><strong>{row.customer?.client || row.customer_name || 'Cliente não identificado'}</strong><small>Fazenda: {row.customer?.farm || 'Não informada'}</small><small>{row.customer?.location || 'Cidade não informada'}</small><small>{dateBR(row.sale_date)}</small></td>
                             <td>{row.ultra_salesman_name || '—'}</td>
                             <td><span className={`commerce-status ${commercialOrderStage(row)}`}>{commercialStageLabel[commercialOrderStage(row)] || commercialOrderStage(row)}</span></td>
                             <td className="num"><strong>{money(orderBaseValue(row))}</strong></td>
@@ -436,7 +448,7 @@ export default function Vendas() {
                       {portfolio.map(row => (
                         <tr key={row.id}>
                           <td><strong>#{row.ultra_order_number}</strong></td>
-                          <td><strong>{row.customer_name || 'Cliente não identificado'}</strong><small>{dateBR(row.sale_date)}</small></td>
+                          <td><strong>{row.customer?.client || row.customer_name || 'Cliente não identificado'}</strong><small>Fazenda: {row.customer?.farm || 'Não informada'}</small><small>{row.customer?.location || 'Cidade não informada'}</small><small>{dateBR(row.sale_date)}</small></td>
                           <td>{row.ultra_salesman_name || '—'}</td>
                           <td className="num">{integer(row.quantity_open)}</td>
                           <td className="num"><strong>{money(row.open_value)}</strong></td>
